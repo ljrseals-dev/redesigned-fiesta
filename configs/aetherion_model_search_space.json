@@ -66,7 +66,7 @@
   "constraints": {
     "invalid_tuple_score": -1000,
     "license_acknowledgment_is_reported_as_gate": true,
-    "vrm_floors_are_heuristics_not_measurements": true,
+    "vram_floors_are_heuristics_not_measurements": true,
     "w4a8_is_unverified_until_model_runtime_support_is_registered": true,
     "flux_fp4_requires_explicit_gpu_architecture_verification": true
   },
