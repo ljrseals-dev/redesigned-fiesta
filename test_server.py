@@ -344,3 +344,29 @@ async def test_kill_aborts_mid_run(monkeypatch):
             "brute_genius_results", {"plan_id": pid, "top_k": 5}
         )
         assert isinstance(res.data, list)
+
+
+@pytest.mark.asyncio
+async def test_model_objective_plan_launch_and_constraint_explanations():
+    async with Client(mcp) as c:
+        plan = await c.call_tool("brute_genius_plan", {
+            "space": {
+                "Model_Family": ["Ming-0.2-Design", "SDXL"],
+                "Task_Adapter": ["txt2img", "inpaint"],
+                "Quantization": ["GGUF-Q4_K_M", "BF16"],
+                "Runtime": ["ComfyUI-GGUF", "ComfyUI"],
+                "Hardware_Tier": ["GPU-8GB"],
+            },
+            "objective": "max_text_rendering_fidelity",
+            "max_cost_usd": 1.0,
+        })
+        assert plan.data["total_combinations"] == 16
+        pid = plan.data["plan_id"]
+        launched = await c.call_tool("brute_genius_launch", {"plan_id": pid})
+        assert launched.data["combinations_evaluated"] == 16
+        results = await c.call_tool("brute_genius_results", {"plan_id": pid, "top_k": 10})
+        assert len(results.data) == 10
+        assert all("constraint_violations" in item for item in results.data)
+        assert results.data[0]["score"] >= 0
+        assert results.data[0]["combo"]["Model_Family"] == "Ming-0.2-Design"
+        assert results.data[0]["combo"]["Runtime"] == "ComfyUI-GGUF"
