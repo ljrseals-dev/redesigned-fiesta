@@ -41,4 +41,4 @@ The current Brute Genius planner's cost estimator is a heuristic (100,000 combin
 
 The VRAM floors in `model_objectives.py` are planning heuristics only. In particular, Ming GGUF Q4/Q2 values are candidates, not verified minimums. W6A8 and GGUF are distinct formats and must not be conflated. FP4 TensorRT requires checking the actual GPU architecture; a VRAM tier label is insufficient.
 
-For final reports, attach the returned constraint explanation to each top-ranked tuple. The current MCP results tool returns score and combination; use `score_with_explanation` in a caller or extend the MCP result serialization before treating a ranking table as complete.
+The MCP results tool now returns `constraint_violations` alongside each score and combination. A score of -1000 indicates an invalid technical tuple; license acknowledgment requirements are surfaced separately and remain a deployment gate.
