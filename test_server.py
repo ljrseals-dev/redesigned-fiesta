@@ -347,8 +347,33 @@ async def test_kill_aborts_mid_run(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_model_objective_plan_launch_and_constraint_explanations():
+async def test_model_objective_requires_measured_evidence():
     async with Client(mcp) as c:
+        with pytest.raises(Exception, match="evidence_records"):
+            await c.call_tool("brute_genius_plan", {
+                "space": {"Model_Family": ["Ming-0.2-Design"],
+                          "Task_Adapter": ["txt2img"],
+                          "Quantization": ["GGUF-Q4_K_M"],
+                          "Runtime": ["ComfyUI-GGUF"],
+                          "Hardware_Tier": ["GPU-8GB"]},
+                "objective": "max_text_rendering_fidelity",
+                "max_cost_usd": 1.0,
+            })
+
+@pytest.mark.asyncio
+async def test_model_objective_plan_scores_only_measured_evidence():
+    async with Client(mcp) as c:
+        evidence = [{
+            "schema_version": 1, "record_id": "benchmark-0001",
+            "status": "benchmarked",
+            "model": {"id": "ming-design-02-gguf"},
+            "task": "txt2img",
+            "artifact": {"quantization": "GGUF-Q4_K_M"},
+            "runtime": {"name": "ComfyUI-GGUF"},
+            "hardware": {"tier": "GPU-8GB"},
+            "provenance": {"measurement_kind": "measured", "benchmark_run_id": "local-run-001"},
+            "metrics": {"samples": 3, "ocr_cer": 0.12},
+        }]
         plan = await c.call_tool("brute_genius_plan", {
             "space": {
                 "Model_Family": ["Ming-0.2-Design", "SDXL"],
@@ -359,14 +384,16 @@ async def test_model_objective_plan_launch_and_constraint_explanations():
             },
             "objective": "max_text_rendering_fidelity",
             "max_cost_usd": 1.0,
+            "evidence_records": evidence,
         })
-        assert plan.data["total_combinations"] == 16
+        assert plan.data["total_combinations"] == 1
+        assert plan.data["search_space_combinations"] == 16
+        assert plan.data["evidence_gated"] is True
         pid = plan.data["plan_id"]
         launched = await c.call_tool("brute_genius_launch", {"plan_id": pid})
-        assert launched.data["combinations_evaluated"] == 16
+        assert launched.data["combinations_evaluated"] == 1
         results = await c.call_tool("brute_genius_results", {"plan_id": pid, "top_k": 10})
-        assert len(results.data) == 10
-        assert all("constraint_violations" in item for item in results.data)
-        assert results.data[0]["score"] >= 0
-        assert results.data[0]["combo"]["Model_Family"] == "Ming-0.2-Design"
-        assert results.data[0]["combo"]["Runtime"] == "ComfyUI-GGUF"
+        assert len(results.data) == 1
+        assert results.data[0]["score"] == pytest.approx(-0.12)
+        assert results.data[0]["evidence_record_id"] == "benchmark-0001"
+        assert results.data[0]["benchmark_run_id"] == "local-run-001"
