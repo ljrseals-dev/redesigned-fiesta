@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "purpose": "Aetherion Studio model configuration search; exhaustive Cartesian parameter optimization only, not model discovery.",
+  "expected_combinations": 23520,
+  "max_cost_usd_per_objective": 0.01,
+  "chip": "cpu",
+  "nodes": 1,
+  "axes": {
+    "Model_Family": [
+      "Ming-0.2-Design",
+      "FLUX.1-Kontext",
+      "Qwen-Image-Edit",
+      "Z-Image-Turbo",
+      "SDXL",
+      "Real-ESRGAN",
+      "Wan-2.1-1.3B",
+      "Shap-E"
+    ],
+    "Task_Adapter": [
+      "txt2img",
+      "img2img",
+      "inpaint",
+      "controlnet",
+      "upscale",
+      "video",
+      "3d"
+    ],
+    "Quantization": [
+      "BF16",
+      "FP8",
+      "INT8",
+      "GGUF-Q8_0",
+      "GGUF-Q6_K",
+      "GGUF-Q4_K_M",
+      "GGUF-Q2_K",
+      "W6A8",
+      "W4A8",
+      "FP4"
+    ],
+    "Runtime": [
+      "Diffusers",
+      "ComfyUI",
+      "ComfyUI-GGUF",
+      "TensorRT",
+      "llama.cpp",
+      "OpenVINO"
+    ],
+    "Hardware_Tier": [
+      "CPU-only",
+      "GPU-6GB",
+      "GPU-8GB",
+      "GPU-12GB",
+      "GPU-16GB",
+      "GPU-24GB",
+      "GPU-40GB+"
+    ]
+  },
+  "objectives": [
+    "max_text_rendering_fidelity",
+    "min_vram_max_quality",
+    "max_editing_consistency",
+    "broadest_task_coverage",
+    "fastest_inference",
+    "max_structural_control"
+  ],
+  "constraints": {
+    "invalid_tuple_score": -1000,
+    "license_acknowledgment_is_reported_as_gate": true,
+    "vrm_floors_are_heuristics_not_measurements": true,
+    "w4a8_is_unverified_until_model_runtime_support_is_registered": true,
+    "flux_fp4_requires_explicit_gpu_architecture_verification": true
+  },
+  "runtime_axis_note": "ComfyUI is added separately from ComfyUI-GGUF because normal ComfyUI workflows and the GGUF custom loader are distinct runtime selections.",
+  "cost_note": "The Brute Genius provider currently defaults to a mock provider. The configured ceiling is a guard for a later plan call, not a real cloud quote. No plan or launch has been run."
+}
