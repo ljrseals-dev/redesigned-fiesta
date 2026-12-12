@@ -16,4 +16,4 @@ Objective metric mappings:
 - inference speed: lower median latency;
 - structural control: higher mask IoU.
 
-**Integration status:** the evidence-gate module and tests are present in this branch. The existing MCP `brute_genius_plan` / `brute_genius_launch` tool path is not yet switched to require evidence records. Until that server integration is reviewed and merged, do not treat current categorical optimizer results as benchmark-backed rankings. The current provider remains simulated.
+**Server integration:** `brute_genius_plan` now requires measured schema-v1 evidence records for all six Aetherion objectives. It intersects the full Cartesian space with exact measured tuples before estimating cost and planning. `brute_genius_launch` scores only eligible tuples from their measured objective metric; result rows retain the evidence record ID and benchmark run ID. Generic non-Aetherion objectives preserve their existing behavior. The current provider remains simulated, so plan-cost estimates and execution infrastructure are not a production cloud quote or remote accelerator run.
