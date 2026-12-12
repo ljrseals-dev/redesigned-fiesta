@@ -38,6 +38,15 @@ def tuple_key(record: dict[str, Any]) -> tuple[str, str, str, str, str]:
     return model, task, str(quant), str(runtime), str(hardware)
 
 
+def combo_key(combo: dict[str, Any]) -> tuple[str, str, str, str, str]:
+    """Return the exact optimizer tuple key for a Cartesian combination."""
+    return (
+        str(combo.get("Model_Family")), str(combo.get("Task_Adapter")),
+        str(combo.get("Quantization")), str(combo.get("Runtime")),
+        str(combo.get("Hardware_Tier")),
+    )
+
+
 def is_measured_evidence(record: dict[str, Any]) -> bool:
     provenance = record.get("provenance", {})
     metrics = record.get("metrics", {})
@@ -83,6 +92,16 @@ def measured_score(record: dict[str, Any], objective: str) -> float:
     if objective not in OBJECTIVE_METRICS:
         raise KeyError(f"unknown evidence objective: {objective}")
     metric, direction = OBJECTIVE_METRICS[objective]
+    if objective == "min_vram_max_quality":
+        metrics = record.get("metrics", {})
+        memory = metrics.get("peak_vram_gb")
+        if memory is None:
+            memory = metrics.get("peak_ram_gb")
+        if "clip_score" not in metrics or memory is None:
+            raise ValueError("benchmark record requires clip_score and peak_vram_gb or peak_ram_gb")
+        if float(memory) <= 0:
+            raise ValueError("measured peak memory must be greater than zero")
+        return float(metrics["clip_score"]) / float(memory)
     if metric not in record.get("metrics", {}):
         raise ValueError(f"benchmark record is missing objective metric {metric!r}")
     value = float(record["metrics"][metric])
