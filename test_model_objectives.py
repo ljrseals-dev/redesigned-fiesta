@@ -47,3 +47,9 @@ def test_real_esrgan_only_allows_upscale_task():
 
 def test_objective_names_are_fixed():
     assert len(mo.OBJECTIVE_NAMES) == 6
+
+
+def test_w4a8_is_explicitly_unverified_until_model_runtime_support_is_registered():
+    candidate = combo("Ming-0.2-Design", "txt2img", "W4A8", "ComfyUI-GGUF", "GPU-8GB")
+    assert mo.score(candidate, "min_vram_max_quality") == -1000
+    assert any("quantization" in item for item in mo.explain(candidate))
