@@ -152,9 +152,10 @@ def score(combo: dict[str, Any], objective: str) -> float:
     if objective == "max_text_rendering_fidelity":
         base = 0.72 * base + 0.28 * precision
     elif objective == "min_vram_max_quality":
-        # Reward smaller declared floors, but retain a quality contribution.
+        # Reward quality per resource: precision discounts degradation and lower floors score better.
         floor = model["vram"].get(quant, 80)
-        base = 0.65 * (1.0 - min(floor, 80) / 80) + 0.35 * precision
+        quality = max(float(model["text"]), float(model["edit"]), float(model["control"]))
+        base = 0.55 * quality * precision + 0.45 * (1.0 - min(floor, 80) / 80)
     elif objective == "max_editing_consistency":
         base = 0.85 * base + 0.15 * precision
     elif objective == "broadest_task_coverage":
