@@ -22,6 +22,7 @@ from fastmcp import Context, FastMCP
 
 import enumerator
 import objectives
+import model_objectives
 import xpu
 from mock_provider import MockProvider
 
@@ -320,7 +321,11 @@ async def brute_genius_results(
         raise ValueError("top_k must be >= 1")
 
     results = plan["results"][:top_k]
-    return [{"combo": c, "score": s} for c, s in results]
+    output = []
+    for combo, score in results:
+        explanation = model_objectives.explain(combo) if plan["objective"] in model_objectives.OBJECTIVE_NAMES else []
+        output.append({"combo": combo, "score": score, "constraint_violations": explanation})
+    return output
 
 
 @mcp.tool()

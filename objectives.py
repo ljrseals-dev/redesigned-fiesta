@@ -47,12 +47,15 @@ def _product(combo: dict[str, Any]) -> float:
     return prod
 
 
+from model_objectives import OBJECTIVE_NAMES, objective_fn
+
 REGISTRY: dict[str, ObjectiveFn] = {
     "sphere": _sphere,
     "rastrigin": _rastrigin,
     "rosenbrock": _rosenbrock,
     "linear_sum": _linear_sum,
     "product": _product,
+    **{name: objective_fn(name) for name in OBJECTIVE_NAMES},
 }
 
 
