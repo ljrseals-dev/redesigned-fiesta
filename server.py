@@ -23,6 +23,7 @@ from fastmcp import Context, FastMCP
 import enumerator
 import objectives
 import model_objectives
+import evidence_gate
 import xpu
 from mock_provider import MockProvider
 
@@ -63,8 +64,9 @@ async def brute_genius_plan(
     max_cost_usd: float,
     chip: str = "h100",
     nodes: int = 1,
+    evidence_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Enumerate the full Cartesian product and return a cost estimate.
+    """Enumerate the Cartesian product and return an evidence-gated cost estimate.
 
     Does NOT execute anything. Refuses to return a plan_id when the
     estimated cost exceeds max_cost_usd.
@@ -75,18 +77,40 @@ async def brute_genius_plan(
         max_cost_usd: Hard ceiling in USD. Plan is refused above this.
         chip: Accelerator type (h100, a100, l40s, cpu).
         nodes: Number of nodes to shard across (1–64).
+        evidence_records: Required for Aetherion objectives; schema-v1 measured records only.
     """
     # Validate objective name early (raises KeyError if unknown)
     objectives.get(objective)
 
-    total = enumerator.count(space)
-    if total == 0:
+    search_space_total = enumerator.count(space)
+    if search_space_total == 0:
         raise ValueError("Search space is empty (at least one axis has no values)")
-    if total > MAX_COMBINATIONS:
+    if search_space_total > MAX_COMBINATIONS:
         raise ValueError(
-            f"Space has {total:,} combinations, exceeds hard limit of "
+            f"Space has {search_space_total:,} combinations, exceeds hard limit of "
             f"{MAX_COMBINATIONS:,}"
         )
+
+    evidence_index: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    eligible_combos: list[dict[str, Any]] | None = None
+    if objective in model_objectives.OBJECTIVE_NAMES:
+        if not evidence_records:
+            raise ValueError(
+                "Aetherion objectives require evidence_records containing measured schema-v1 "
+                "benchmark records. Catalog-only, estimated, and simulated records are not eligible."
+            )
+        evidence_index = evidence_gate.index_benchmarked_records(evidence_records)
+        if not evidence_index:
+            raise ValueError("No measured benchmark evidence records passed the evidence gate.")
+        eligible_combos = [
+            combo for combo in enumerator.cartesian(space)
+            if evidence_gate.combo_key(combo) in evidence_index
+        ]
+        if not eligible_combos:
+            raise ValueError("No search-space tuple has an exact measured evidence match.")
+        total = len(eligible_combos)
+    else:
+        total = search_space_total
     if nodes < 1:
         raise ValueError("nodes must be >= 1")
     if nodes > MAX_NODES:
@@ -110,6 +134,9 @@ async def brute_genius_plan(
     _plans[plan_id] = {
         "plan_id": plan_id,
         "space": space,
+        "eligible_combos": eligible_combos,
+        "evidence_index": evidence_index,
+        "search_space_total": search_space_total,
         "objective": objective,
         "chip": chip,
         "nodes": nodes,
@@ -130,6 +157,8 @@ async def brute_genius_plan(
     return {
         "plan_id": plan_id,
         "total_combinations": total,
+        "search_space_combinations": search_space_total,
+        "evidence_gated": eligible_combos is not None,
         "estimated_cost_usd": round(est_cost, 4),
         "estimated_minutes": round(est_minutes, 4),
         "chip": chip,
@@ -206,12 +235,21 @@ async def brute_genius_launch(
     plan["combinations_evaluated"] = 0
     plan["best_so_far"] = None
 
-    fn = objectives.get(plan["objective"])
+    if plan["eligible_combos"] is not None:
+        objective_name = plan["objective"]
+        evidence_index = plan["evidence_index"]
+        fn = lambda combo: evidence_gate.measured_score(
+            evidence_index[evidence_gate.combo_key(combo)], objective_name
+        )
+        eligible = plan["eligible_combos"]
+        shards = [iter(eligible[i::plan["nodes"]]) for i in range(plan["nodes"])]
+    else:
+        fn = objectives.get(plan["objective"])
+        shards = enumerator.shard(plan["space"], plan["nodes"])
     device = xpu.pick_device(preferred=plan["chip"] if plan["chip"] != "cpu" else "cpu")
     plan["device_used"] = device
     await ctx.info(f"Scoring device for this run: {device}")
 
-    shards = enumerator.shard(plan["space"], plan["nodes"])
     all_scored: list[tuple[dict[str, Any], float]] = []
 
     for i, shard_iter in enumerate(shards):
@@ -324,7 +362,12 @@ async def brute_genius_results(
     output = []
     for combo, score in results:
         explanation = model_objectives.explain(combo) if plan["objective"] in model_objectives.OBJECTIVE_NAMES else []
-        output.append({"combo": combo, "score": score, "constraint_violations": explanation})
+        item = {"combo": combo, "score": score, "constraint_violations": explanation}
+        if plan["eligible_combos"] is not None:
+            evidence = plan["evidence_index"][evidence_gate.combo_key(combo)]
+            item["evidence_record_id"] = evidence["record_id"]
+            item["benchmark_run_id"] = evidence["provenance"]["benchmark_run_id"]
+        output.append(item)
     return output
 
 
@@ -412,7 +455,8 @@ def plan_combinations(plan_id: str) -> dict[str, Any]:
 
     # Stream only the first page
     page: list[dict[str, Any]] = []
-    for i, combo in enumerate(enumerator.cartesian(plan["space"])):
+    source = plan["eligible_combos"] if plan["eligible_combos"] is not None else enumerator.cartesian(plan["space"])
+    for i, combo in enumerate(source):
         if i >= 1000:
             break
         page.append(combo)
@@ -420,6 +464,8 @@ def plan_combinations(plan_id: str) -> dict[str, Any]:
     return {
         "plan_id": plan_id,
         "total": plan["total"],
+        "search_space_total": plan.get("search_space_total", plan["total"]),
+        "evidence_gated": plan["eligible_combos"] is not None,
         "page_size": 1000,
         "returned": len(page),
         "combinations": page,
