@@ -50,6 +50,12 @@ def combo_key(combo: dict[str, Any]) -> tuple[str, str, str, str, str]:
 def is_measured_evidence(record: dict[str, Any]) -> bool:
     provenance = record.get("provenance", {})
     metrics = record.get("metrics", {})
+    if not isinstance(provenance, dict) or not isinstance(metrics, dict):
+        return False
+    if not isinstance(record.get("model"), dict) or not isinstance(record.get("artifact"), dict):
+        return False
+    if not isinstance(record.get("runtime"), dict) or not isinstance(record.get("hardware"), dict):
+        return False
     return (
         record.get("schema_version") == 1
         and record.get("status") == "benchmarked"
